@@ -1,4 +1,5 @@
 import test from 'node:test';
+import MarkdownIt from 'markdown-it';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -195,4 +196,27 @@ test('已有挂载按清单找回新版路径，拒绝覆盖后的历史读取�
   await fs.writeFile(original,'修改');
   assert.equal((await readPage(app.store,loc)).text,'课文');
   assert.equal(await (await fetch(new URL(file.url,base))).text(),'课文');
+});
+
+test('旧版索引中的特殊文件名保留原文，链接能读回旧字节',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'mentory-history-link-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const store=createStore({dataDir:path.join(root,'data')});
+  await store.init();
+  const {course}=await store.createCourse({name:'索引测试'});
+  const directory=path.join(root,'讲义'), name='讲义]修订 [一] (50%) #1 ~~旧版~~ &amp;.md';
+  await fs.mkdir(directory);
+  for(const text of ['初稿','定稿']){
+    await fs.writeFile(path.join(directory,name),text);
+    await archiveCollection(store,{courseId:course.id,directory});
+  }
+  const index=await fs.readFile(path.join(course.workDir,'INDEX.md'),'utf8');
+  const history=index.split('## 来源目录中的旧版本\n')[1];
+  const tokens=new MarkdownIt().parse(history,{}).flatMap(token=>token.children||[]);
+  const link=tokens.findIndex(token=>token.type==='link_open');
+  assert.ok(link>=0,history);
+  assert.equal(tokens[link+1].content,name);
+  const href=tokens[link].attrGet('href');
+  assert.equal(await fs.readFile(path.join(course.workDir,decodeURIComponent(href)),'utf8'),'初稿');
+  assert.equal(await fs.readFile(store.getCourse(course.id).materials[0].path,'utf8'),'定稿');
 });

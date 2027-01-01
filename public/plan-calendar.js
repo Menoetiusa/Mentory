@@ -94,7 +94,7 @@ function agendaRow(entry,courses,taskControls) {
   return '<li class="cal-agenda-row'+(task.done?' cal-complete':'')+'">'+
     taskControls.checkbox(task)+'<div>'+heading+
     '<div class="cal-row-meta">'+mark(entry)+'<span>'+dayKind(entry)+'</span>'+
-      (course?'<span class="cal-course">'+esc(course)+'</span>':'')+learningBasisHtml(task.learningBasis)+'</div></div></li>';
+      (course?'<span class="cal-course">'+esc(course)+'</span>':'')+(entry.planned&&task.duration?'<span>'+esc(task.duration)+' 分钟</span>':'')+learningBasisHtml(task.learningBasis)+'</div></div></li>';
 }
 
 export function planCalendarHtml(state,calendar,items,taskControls,emptyState='') {
