@@ -1,6 +1,7 @@
 import {learningSourceResolver} from './material-index.js';
 import {renderMarkdown} from './markdown.js';
-import {escapeHtml as esc,learningRecordAddress} from './text-utils.js';
+import {showcase} from './showcase-mode.js';
+import {escapeHtml as esc,learningRecordAddress,learningRecordTime} from './text-utils.js';
 const text=value=>typeof value==='string'?value:Array.isArray(value)?value.map(text).filter(Boolean).join('\n'):value&&typeof value==='object'?(value.text||value.summary||value.title||Object.values(value).map(text).filter(Boolean).join('；')):value==null?'':String(value);
 const section=(label,value)=>{const content=text(value);return content?`<section class="record-section"><h4>${label}</h4><div class="message-content">${renderMarkdown(content)}</div></section>`:'';};
 const address=(route,...ids)=>'#'+[route,...ids].map(encodeURIComponent).join('/');
@@ -30,11 +31,17 @@ function sourceHtml({label,url}){
   return url?`<a class="record-source" href="${esc(url)}" target="_blank" rel="noreferrer">▤ ${esc(label)}</a>`:`<span class="record-source">▤ ${esc(label)}</span>`;
 }
 export function renderLearningRecords(records,{courseId,files}={}){
-  if(!Array.isArray(records)||!records.length)return '<div class="record-empty">还没有学习记录。老师会在取得实际进展时，留下你的尝试、给过的提示和下次继续的地方。</div>';
+  const entries=Array.isArray(records)?records.filter(r=>r && typeof r==='object' && !Array.isArray(r)):[];
+  const header=courseId&&!showcase?`<div class="section-top"><span>共 ${entries.length} 条学习记录</span><button type="button" class="ui-control ui-control--secondary" data-review-course="${esc(courseId)}" title="下载近 30 天的单科复盘简报（Markdown）">导出单科复盘简报</button>
+    <button type="button" class="ui-control ui-control--quiet" data-review-options aria-haspopup="dialog" aria-label="选择复盘周期与格式">选项 ▾</button></div>`:'';
+  if(!entries.length)return header+'<div class="record-empty">还没有学习记录。老师会在取得实际进展时，留下你的尝试、给过的提示和下次继续的地方。</div>';
   const resolve=learningSourceResolver(files);
-  const newestFirst=[...records].reverse().sort((a,b)=>(Date.parse(b.createdAt||b.at)||0)-(Date.parse(a.createdAt||a.at)||0));
-  return newestFirst.map((r,i)=>{
-    let date='';try{date=new Date(r.createdAt||r.at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});if(date==='Invalid Date')date='';}catch{}
+  const newestFirst=entries.reverse().map(r=>{
+    const at=learningRecordTime(r.createdAt??r.at);
+    return {r,at:Number.isFinite(at)?at:-Infinity};
+  }).sort((a,b)=>b.at-a.at);
+  return header+newestFirst.map(({r,at},i)=>{
+    const date=Number.isFinite(at)?new Date(at).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
     return `<article class="learning-record" data-record-id="${esc(r.id||String(i))}"><header><h3>${r.showcase?'示范课堂 · ':''}${esc(r.title||'本次学习')}</h3><time>${esc(date)}</time></header>
       ${section('实际进展',r.summary||r.text)}${section(r.showcase?'示范学生的原答与尝试':'你的原答与尝试',r.attempt)}
       ${r.exercise?exerciseHtml(r,courseId):section('已经给过的提示',Array.isArray(r.hints)?r.hints.map(h=>'- '+text(h)).join('\n'):r.hints)}
