@@ -4,7 +4,7 @@ import { courseAvatar } from './course-directory.js';
 import { escapeHtml as esc } from './text-utils.js';
 import { renderMarkdown } from './markdown.js';
 import {newPlanCalendar,planCalendarHtml,bindPlanCalendar,captureCalendarFocus,learningBasisHtml} from './plan-calendar.js';
-import {workspaceFetch,workspaceKey} from './workspace-context.js';
+import {workspaceKey} from './workspace-context.js';
 
 const stamp = date => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 const offset = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate()+days, 12);
@@ -97,10 +97,7 @@ export function advisorOverview(state,nowDate=new Date()) {
     ? '<button class="ui-control ui-control--primary" data-start-course>添加第一门课</button><p>也可以直接把资料发给班主任。</p>'
     : '<p>连接模型后就能开始对话。也可以先添加课程或上传资料。</p>';
   const next=(plan.items||[]).filter(t=>!t.done).sort((a,b)=>(nextDate(a,today)||'9999-99').localeCompare(nextDate(b,today)||'9999-99')).slice(0,3);
-  const heading=`<h2>全科学习总览</h2><time>${fmt(nowDate,{month:'long',day:'numeric',weekday:'long'})}</time>`;
-  const header=showcase?heading:`<div>${heading}</div><button type="button" class="ui-control ui-control--secondary" data-review-all title="下载近 30 天的全科复盘简报（Markdown）">导出复盘简报</button>
-    <button type="button" class="ui-control ui-control--quiet" data-review-options aria-haspopup="dialog" aria-label="选择复盘周期与格式">选项 ▾</button>`;
-  return `<div class="overview-wrap"><div class="overview-head">${header}</div>${heatmap(state,nowDate)}
+  return `<div class="overview-wrap"><div class="overview-head"><h2>全科学习总览</h2><time>${fmt(nowDate,{month:'long',day:'numeric',weekday:'long'})}</time></div>${heatmap(state,nowDate)}
     ${next.length?`<section class="overview-agenda"><header class="section-top"><h3>接下来的安排</h3><button id="advisor-edit-plan" class="ui-control ui-control--quiet link-control">查看学习安排 ›</button></header>${next.map(t=>overviewTask(t,courses,today)).join('')}</section>`:''}
     <section><header class="section-top"><h3>课程空间</h3></header><div class="advisor-courses">${activeCourses.slice(0,6).map(c=>{const people=teachers.filter(t=>t.courseId===c.id&&t.role!=='group').length;const detail=[people?people+' 位老师':'',courseFileCount(c).toLocaleString('zh-CN')+' 份资料'].filter(Boolean).join(' · ');return `<button class="ui-row advisor-course" data-advisor-course="${esc(c.id)}" title="打开${esc(c.name)}的课堂空间" aria-label="打开${esc(c.name)}的课堂空间">${courseAvatar(c)}<span><strong>${esc(c.name)}</strong><small>${esc(detail)}</small></span><span aria-hidden="true">›</span></button>`;}).join('')||starter}</div>${activeCourses.length>6?'<button class="ui-control ui-control--quiet link-control browse-courses" data-browse-courses>查看全部 '+activeCourses.length+' 门在学课程 ›</button>':''}</section></div>`;
 }
@@ -396,23 +393,6 @@ function recoverDraft(base, local, latest) {
   return {draft:{...latest,items:[...items.values()]},conflicts};
 }
 
-async function downloadReview(courseId,{days='30',format='md'}={}){
-  const query=new URLSearchParams({days,format});
-  if(courseId!==undefined)query.set('courseId',courseId);
-  const response=await workspaceFetch('/api/reports/review?'+query);
-  const mime=format==='html'?'text/html':'text/markdown';
-  if(!response.ok || response.headers.get('Content-Type')?.split(';')[0]!==mime)
-    throw Error('复盘简报暂时无法下载，请刷新后重试。');
-  const url=URL.createObjectURL(await response.blob());
-  const link=document.createElement('a');
-  link.href=url;
-  link.download=(courseId===undefined?'全科':'单科')+'复盘简报-'+(days==='all'?'全部历史':'近'+days+'天')+'-'+stamp(new Date())+'.'+format;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-
 export function bindPlanner({snapshot,showModal,closeModal,api,refresh,render,report,discuss}) {
   function renderViewChange() {
     const {view,calendar,courseFilter,showDone}=viewFor(snapshot());
@@ -627,32 +607,6 @@ export function bindPlanner({snapshot,showModal,closeModal,api,refresh,render,re
     const menu=event.target.closest('.outline-options');
     for(const open of document.querySelectorAll('.outline-options[open]'))if(open!==menu)open.open=false;
     const b=event.target.closest('button');if(!b)return;
-    const options=b.hasAttribute('data-review-options');
-    const review=options?b.previousElementSibling:b;
-    if(!showcase && review?.matches('#advisor-panel .overview-head > [data-review-all], .records-page .learning-records > .section-top > [data-review-course]')){
-      const courseId=review.dataset.reviewCourse;
-      if(options){
-        showModal(courseId?'导出单科复盘简报':'导出全科复盘简报','统计截至今天的学习活动、记录和排期。下周清单单独列出。',`
-          <form id="review-options">
-            <label class="field">统计周期<select name="days" autofocus>
-              <option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="all">全部历史</option>
-            </select></label>
-            <label class="field">文件格式<select name="format">
-              <option value="html">离线 HTML · 可打印或存为 PDF</option><option value="md">Markdown · 可编辑</option>
-            </select></label>
-            <div role="status"></div>
-            <div class="modal-actions"><button type="button" data-close-modal class="ui-control ui-control--secondary">取消</button>
-              <button type="submit" class="ui-control ui-control--primary">下载简报</button></div>
-          </form>`);
-        formSubmit(document.querySelector('#review-options'),values=>downloadReview(courseId,values));
-        return;
-      }
-      b.disabled=true;
-      try{await downloadReview(courseId);}
-      catch(error){report(error);}
-      finally{b.disabled=false;}
-      return;
-    }
     if(b.matches('[data-day]')){
       heatState.key=b.dataset.day;
       const panel=b.closest('.activity-sheet');

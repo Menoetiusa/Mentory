@@ -3,9 +3,6 @@
 .overview-head, .section-top, .activity-sheet > header, .activity-sheet footer { display: flex; align-items: center; justify-content: space-between; }
 .overview-head, .section-top, .activity-sheet > header { gap: var(--space-12); }
 .overview-head { margin-bottom: var(--space-16); }
-.overview-head:has(> [data-review-options]), .section-top:has(> [data-review-options]) { gap:4px; }
-:is([data-review-all],[data-review-course]) { margin-inline-start:auto; }
-button[data-review-options] { padding-inline:6px; white-space:nowrap; }
 .overview-head h2 { margin: 0; font-size: var(--text-xl); line-height: 40px; font-weight: var(--font-semibold); letter-spacing: -.04em; }
 .overview-head time { font-size: var(--text-xs); line-height: 18px; color: var(--text-secondary); }
 .activity-sheet {

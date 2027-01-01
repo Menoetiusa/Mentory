@@ -27,10 +27,6 @@
 
 班主任学习总览用 `node --test tests/heatmap-footprint.test.mjs` 复验本地日期、连续天数、五档和零活动。运行 `node tests/agy-batch1-browser.mjs` 从桌面和窄屏检查 53 周共 371 个位置、未来日占位、月份与图例、最近一周可见及日期详情。零态保留足迹与首课入口，隐藏空日程。
 
-阶段复盘用 `node --test tests/review-report.test.mjs` 核对日期边界、按课程编号隔离、脱敏、下载前后档案和磁盘不变。用 `node tests/review-report-browser.mjs` 在 Chromium 和 Firefox 的 390、780、1440 像素宽度下载全科与单科简报，检查空记录课程、学习记录、计划与视频回链。
-复盘边界验收覆盖刚安装的空空间、缺少有效日期的旧记录、列表薄弱点、LaTeX 原式和 HTML 标签。交错并发下载全科与两门单科共 18 次，核对各科回链和内容各自独立。
-复盘接口 `GET /api/reports/review` 可组合 `courseId`、`days=7|30|all`、`format=md|html`。不指定时导出全科近 30 天 Markdown。检查重复与非法参数、跨年首尾日、无效与未来日期、下周一至周日未勾选任务和按课程去重的卡点出处。点击「选项」下载，断开网络请求后直接打开 HTML，核对特殊字符、勾选框、窄屏宽度和本机回链，用 Chromium 输出 A4 PDF。
-
 | 范围 | 入口与通过条件 |
 | --- | --- |
 | 首次对话与授权 | `tests/from-zero-store.test.mjs` 和 `tests/advisor-authorization.test.mjs` 分别自动检查从零归课和对话授权。浏览器从空工作区核对同一行为。真实零态自然介绍正常回复且零课程、零正式安排。明确建课或规划才写，复用同名课程保持交接。拟议安排用聊天文字商量，没同意时清单和日历不变，同意后按实际范围进入清单和日历。日常可用时间、作息或持久偏好可以自然进入个人记忆，并由系统记录来源与日期。 |

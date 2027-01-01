@@ -21,7 +21,6 @@ import {recoverableLesson} from './learning.mjs';
 import {jsonRequestBytes} from '../public/material-upload-wire.js';
 import {providerModelContext} from './model-selection.mjs';
 import { isPlanResource, planAddress, planResource } from './planning.mjs';
-import {sendReviewReport} from './review-report.mjs';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -1418,7 +1417,6 @@ export async function createApp(overrides={}) {
     if(req.method==='GET'&&route==='/api/health')return json(res,{ok:true,appId:appIdentity.id,name:appIdentity.name,version:appIdentity.version,mock:config.mock});
     const summary = url.searchParams.get('summary') === '1';
     if(req.method==='GET'&&route==='/api/state')return json(res,summary ? librarySummary(state()) : state());
-    if(req.method==='GET'&&route==='/api/reports/review')return sendReviewReport(res,store,req.headers.host,url.searchParams);
     if(req.method==='GET'&&route==='/api/plan'){
       const plan=store.getPlan();
       if(url.searchParams.get('download')==='1'){

@@ -1,18 +1,6 @@
 export function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 export function decodeHtmlEntities(s){const decoder=document.createElement('textarea');decoder.innerHTML=String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');return decoder.value;}
 export const learningRecordAddress=(courseId,recordId)=>'#records/'+encodeURIComponent(courseId)+'/'+encodeURIComponent(recordId);
-export function isCalendarDay(value) {
-  return typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    new Date(value+'T12:00:00Z').toJSON()?.slice(0,10)===value;
-}
-
-export function learningRecordTime(value) {
-  if(Number.isFinite(value))return new Date(value).getTime();
-  if(typeof value!=='string' || !isCalendarDay(value.slice(0,10)))return NaN;
-  if(value.length===10)return Date.parse(value+'T12:00:00');
-  return /^[T ]\d{2}:\d{2}/.test(value.slice(10))?Date.parse(value):NaN;
-}
-
 export function boardPageTitle(page,fallback=''){
   const title=page?.title||fallback;
   return /^recovered-[a-f0-9]{32}-/.test(page?.id??'')?title.replace(/^本机草稿 · /,'找回的笔迹 · '):title;
