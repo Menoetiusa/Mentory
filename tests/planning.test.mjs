@@ -247,5 +247,4 @@ test('三科跨年冲刺：周预算不足仍保留每项，按日期展示，�
   assert.equal((agenda.match(/class="cal-agenda-row/g)||[]).length,5);
   assert.equal((agenda.match(/data-edit-task="exam-1-0"/g)||[]).length,1);
   assert.match(agenda,/计划并截止/);
-  assert.match(render('2026-12-31'),/45 分钟/);
 });

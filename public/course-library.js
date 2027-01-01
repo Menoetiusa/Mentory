@@ -350,48 +350,17 @@ export function createCourseLibrary({ api, readPage, onPosition, libraryReturn, 
       ${tree?directoryContent('班主任文件',records.length):''}
       <footer class="lib-footer">${trashButton()}</footer>`;
   }
-  function importHealth(health){
-    if(!health || showcase)return '';
-    const {searchable,scannedPdfs,otherWithoutText,empty,archives,sameContent,inTrash,skippedSources}=health;
-    const total=searchable+scannedPdfs+otherWithoutText;
-    const skipped=skippedSources.reduce((sum,source)=>sum+source.skipped,0);
-    if(!total && !inTrash && !skipped)return '';
-    return `<details class="lib-health" data-health-key="${esc(workspaceKey('library-health.'+scope))}">
-      <summary>导入体检摘要 <span>本课 ${total} 份文档 · 可检索 ${searchable} 份${skipped?' · 归档时跳过 '+skipped+' 项':''}</span></summary>
-      <p>可检索正文 ${searchable} 份 · 扫描件 ${scannedPdfs} 份 · 仅原件 ${otherWithoutText} 份${empty?'（含空文件 '+empty+' 份）':''}</p>
-      ${archives?'<p>其中 '+archives+' 个 ZIP 按原件保存。包内文件解包登记后才计入资料。</p>':''}
-      ${sameContent?'<p>其中 '+sameContent+' 份与其他资料内容相同，各自的路径已保留。</p>':''}
-      ${inTrash?'<p>另有 '+inTrash+' 份资料在回收站，未计入上方统计。</p>':''}
-      ${skippedSources.map(({id,name,skipped})=>`<div><button type="button" class="ui-control ui-control--quiet" data-skipped-source="${esc(id)}" aria-expanded="false">${esc(name)} · 查看跳过的 ${skipped} 项</button><ul hidden></ul></div>`).join('')}
-    </details>`;
-  }
-  async function toggleSkipped(button){
-    const list=button.nextElementSibling, courseId=scope;
-    if(!list.children.length){
-      button.disabled=true;
-      try{
-        const query=new URLSearchParams({courseId,id:button.dataset.skippedSource});
-        const {skipped}=await api('/api/materials/collection?'+query);
-        if(courseId!==scope || !button.isConnected || !isVisible())return;
-        list.innerHTML=skipped.map(({relative,reason})=>
-          '<li>'+(reason==='凭据文件不能导入'?'已隐藏文件名':esc(relative))+' · '+esc(reason)+'</li>').join('');
-      }finally{button.disabled=false;}
-    }
-    list.hidden=!list.hidden;
-    button.setAttribute('aria-expanded',String(!list.hidden));
-  }
-  function courseContent(health){
+  function courseContent(){
     const target=libraryReturn(course);
     return `<div class="lib-heading"><h2>${esc(course.name)}${course.archived?' <small class="course-status-badge">已归档</small>':''}</h2><button class="ui-control ui-control--secondary" data-course-chat="${esc(target?.id??course.teacherId)}">${target?.role==='group'?'返回群聊 · '+esc(target.name):'回到私教'}</button></div>
       <section class="lib-course-docs"><h3>课程文档</h3><div class="lib-document-directory"><ul class="lib-space-documents" aria-label="课程文档">${docs.map(doc=>fileButton(doc,doc.title,`data-lib-document="${esc(doc.name)}"`)).join('')}</ul>${memoryList()}</div></section>
-      ${directoryContent('课程文件',courseFileCount(course),health)}
+      ${directoryContent('课程文件',courseFileCount(course))}
       <footer class="lib-footer"><button class="ui-control ui-control--quiet" data-course-record="${esc(course.id)}">查看学习记录与原答</button>${trashButton()}</footer>`;
   }
   function trashButton(){return `<button class="ui-control ui-control--quiet" data-lib-trash>回收站${trash.length?` (${trash.length})`:''}</button>`;}
-  function directoryContent(title,count,health){
+  function directoryContent(title,count){
     const search=course?'搜索课程资料':'搜索班主任文件';
     return `<section class="lib-materials${course?'':' lib-advisor-files'}"><header><h3>${esc(title)} <small>${fileNumber(count)}</small></h3><div class="lib-actions" data-control-region="library-actions"><button class="ui-control ui-control--secondary" data-new-dir>新建文件夹</button>${course?'<button class="ui-control ui-control--secondary" data-course-scan="'+esc(course.id)+'">扫描本课资料</button>':''}<button class="ui-control ui-control--primary" data-course-upload="${esc(scope)}" data-folder="${esc(currentPath)}">上传文件</button></div></header>
-      ${importHealth(health)}
       <div class="lib-tree-tools"><nav class="lib-breadcrumb" tabindex="-1" aria-label="目录位置"></nav><label class="lib-filter-field">${searchIcon}<input type="search" class="lib-search ui-input" data-lib-filter aria-label="${search}" placeholder="${course?'搜索本课文件':search}" value="${esc(filter)}"></label></div>
       <ul class="lib-files" aria-live="polite"></ul><button type="button" class="ui-control ui-control--quiet" data-tree-more hidden>显示更多</button></section>`;
   }
@@ -423,20 +392,9 @@ export function createCourseLibrary({ api, readPage, onPosition, libraryReturn, 
     const focusFilter=document.activeElement?.matches('[data-lib-filter]');
     const position=scopePosition();
     const focusedDocument=documentControl(document.activeElement);
-    const content=course?courseContent(data.health):advisorContent();
-    const opened=view.querySelector('.lib-health[open]');
+    const content=course?courseContent():advisorContent();
     const browser=reader.mount(view,scope);
     browser.innerHTML=scopeNavigation(courses)+content;
-    const health=browser.querySelector('.lib-health');
-    if(opened && health && opened.dataset.healthKey===health.dataset.healthKey){
-      health.open=true;
-      // Keep loaded and pending details for unchanged snapshots across background refreshes.
-      const rows=new Map([...opened.querySelectorAll('[data-skipped-source]')].map(b=>[b.dataset.skippedSource,b.parentElement]));
-      for(const button of health.querySelectorAll('[data-skipped-source]')){
-        const row=rows.get(button.dataset.skippedSource);
-        if(row)button.parentElement.replaceWith(row);
-      }
-    }
     restoreScopePosition(browser.querySelector('.lib-courses'),position);
     drawDirectory();
     reader.syncSelection();
@@ -638,7 +596,7 @@ export function createCourseLibrary({ api, readPage, onPosition, libraryReturn, 
         if(form.isConnected)closeModal();
         await refresh();
         toast('文件已移入「'+choices.find(c=>c.id===id).name+'」。'+
-          (result.documents!=null?`本次新增 ${result.registered} 份，重复 ${result.duplicateDocuments} 份，跳过 ${result.skipped} 项。`:''));
+          (result.skipped?`本次登记 ${result.registered} 项，跳过 ${result.skipped} 项。`:''));
       }catch(error){if(form.isConnected){form.querySelector('[role="status"]').textContent=error.message;submit.disabled=false;}}
     };
   }
@@ -669,7 +627,6 @@ export function createCourseLibrary({ api, readPage, onPosition, libraryReturn, 
     }
     if(data.spaceDocument==='agreement')preview(agreementFile);
     if(data.spaceDocument==='plan')preview(planFile);
-    if (data.skippedSource) toggleSkipped(button).catch(handleError);
     if (data.assignMaterial) assignMaterial(filename(data.assignMaterial));
     if (data.libEdit) editFile(filename(data.libEdit));
     if (data.libPreview) preview(filename(data.libPreview));

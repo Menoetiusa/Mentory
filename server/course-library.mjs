@@ -1,7 +1,7 @@
 import { materialIndex } from './material-index.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { collectionFilePath, extractionCounts, hasCollectionFile } from './source-collections.mjs';
+import { collectionFilePath, hasCollectionFile } from './source-collections.mjs';
 import { materialText } from './reader.mjs';
 import { materialMimeTypes, materialRename } from './material-types.mjs';
 
@@ -58,17 +58,7 @@ export async function courseLibrary(store, courseId) {
       url:`/files/courses/${encodeURIComponent(course.id)}/${encodeURIComponent(name)}`};
   }))).filter(Boolean);
   documents.sort((a, b) => (order.includes(a.name) ? order.indexOf(a.name) : order.length) - (order.includes(b.name) ? order.indexOf(b.name) : order.length) || a.name.localeCompare(b.name, 'zh-CN'));
-  // Count visible documents, independent of folder pagination and companion assets.
-  const files=course.materials, removed=store.getMaterialTrash(courseId);
-  const hashes=files.map(file=>file.sha256).filter(Boolean);
-  const health={
-    ...extractionCounts(files),empty:files.filter(file=>file.size===0).length,
-    archives:files.filter(file=>file.mime==='application/zip').length,
-    sameContent:hashes.length-new Set(hashes).size,inTrash:removed.length,
-    skippedSources:(course.collections||[]).filter(source=>source.skipped)
-      .map(({id,name,skipped})=>({id,name,skipped})),
-  };
-  return { documents, trash:directoryTrash(course,removed), health, ...materialIndex(course) };
+  return { documents, trash: directoryTrash(course,store.getMaterialTrash(courseId)), ...materialIndex(course) };
 }
 
 export async function libraryFileInfo(store, relativePath) {

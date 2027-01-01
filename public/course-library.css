@@ -54,11 +54,6 @@
 .type-note { --ink: #495b91; --wash: #e6eafa; }
 .lib-materials { padding: var(--space-16) var(--space-24) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--paper); }
 .lib-advisor-files { margin-top: var(--space-24); }
-.lib-health { padding: var(--space-8) var(--space-12); background: var(--surface-subtle); border-radius: var(--radius-control); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.lib-health summary { cursor: pointer; font-weight: var(--font-semibold); }
-.lib-health summary span, .lib-health p, .lib-health ul { font-weight: normal; color: var(--text-secondary); }
-.lib-health p { margin: var(--space-8) 0 0; }
-.lib-health ul { max-height: 12rem; overflow: auto; padding-inline-start: var(--space-16); }
 .lib-materials header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); margin: 0 0 var(--space-12); }
 .lib-materials h3 small { font: var(--text-xs)/18px var(--font-code); color: var(--text-secondary); margin-left: var(--space-4); }
 .lib-actions, .lib-edit-links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }

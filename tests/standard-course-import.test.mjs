@@ -22,7 +22,7 @@ test('空空间分科登记合成 ZIP，逐路径核对原件、索引、重复�
   assert.deepEqual(Object.keys(members).sort(),courses.flatMap(({name,files})=>
     Object.keys(files).map(relative=>name+'/'+relative)).sort());
   const targets=[];
-  for(const {name,files,originalOnly} of courses){
+  for(const {name,files} of courses){
     const {course}=await store.createCourse({name});
     const folder=path.join(course.workDir,'materials');
     // Only extract the known synthetic members, with an explicit course destination.
@@ -37,12 +37,7 @@ test('空空间分科登记合成 ZIP，逐路径核对原件、索引、重复�
     assert.equal(receipt.searchable,receipt.documents-1);
     assert.equal(receipt.otherWithoutText,1);
     assert.equal(receipt.skipped,0);
-    const {health}=await courseLibrary(store,course.id);
-    assert.equal(health.searchable,receipt.searchable);
-    assert.equal(health.otherWithoutText,1);
-    assert.equal(health.scannedPdfs,0);
-    assert.equal(health.empty,files[originalOnly]===''?1:0);
-    assert.equal(health.sameContent,receipt.documents-receipt.uniqueDocuments);
+    assert.equal(receipt.scannedPdfs,0);
     assert.equal((await indexCourseWorkspace(store,course.id)).duplicate,true);
     targets.push(course);
   }
@@ -164,8 +159,8 @@ test('金融讲义改名、回收后重复登记，新增数与实际目录一�
   assert.equal(repeated.duplicate,true);
   assert.equal(repeated.registered,0);
   assert.equal(repeated.retainedInTrash,1);
-  const {health}=await courseLibrary(store,course.id);
-  assert.deepEqual([health.searchable,health.inTrash],[0,1]);
+  assert.equal(current().materials.length,0);
+  assert.deepEqual((await courseLibrary(store,course.id)).trash.map(file=>file.id),[renamed.id]);
   assert.deepEqual([repeated.searchable,repeated.otherWithoutText],[0,0]);
   await writeFile(path.join(folder,revised),'原路径换了一份新讲义。');
   await writeFile(path.join(folder,'补充题.md'),'计算一年的利息。');
@@ -190,7 +185,7 @@ test('金融讲义改名、回收后重复登记，新增数与实际目录一�
 test('微观经济学与概率统计同名同路径，跨课索引、原件和换版独立',async t=>{
   const store=await emptyStore(t);
   const members=unzipSync(mixedCourseZip()), targets=[];
-  for(const {name} of mixedCourses){
+  for(const {name,files} of mixedCourses){
     const {course}=await store.createCourse({name});
     targets.push(course);
     for(const [member,bytes] of Object.entries(members)){
@@ -201,9 +196,7 @@ test('微观经济学与概率统计同名同路径，跨课索引、原件和�
     }
     const result=await indexCourseWorkspace(store,course.id);
     assert.deepEqual([result.documents,result.skipped],[5,2]);
-    const {health}=await courseLibrary(store,course.id);
-    assert.deepEqual(health.skippedSources,[{id:result.id,name:'materials',skipped:2}]);
-    assert.ok(!JSON.stringify(health).includes(course.workDir));
+    assert.equal(result.searchable,Object.values(files).filter(Boolean).length);
   }
   const index=course=>readFile(path.join(course.workDir,'INDEX.md'),'utf8');
   for(const [i,course] of targets.entries()){

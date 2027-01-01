@@ -81,17 +81,9 @@ try{
   assert.equal(download.status(),200);
   assert.equal(createHash("sha256").update(await download.body()).digest("hex"),digest);
   await page.goto(base+'/#files/'+encodeURIComponent(ids[0]));
-  const panel=page.locator('.lib-health');
   for(const [i,subject] of mixedCourses.entries()){
     if(i)await page.locator('[data-lib-scope="'+ids[i]+'"]').click();
     await page.locator('.lib-heading h2').getByText(subject.name,{exact:true}).waitFor();
-    await panel.locator('summary').click();
-    assert.match(await panel.innerText(),i?/可检索正文 5 份/:/可检索正文 4 份.*空文件 1 份/);
-    await panel.locator('[data-skipped-source]').click();
-    await panel.locator('li').first().waitFor();
-    assert.equal(await panel.locator('li').count(),2);
-    assert.match(await panel.innerText(),/\.DS_Store/);
-    assert.ok(!(await panel.innerText()).includes(names[1-i]));
     await page.locator('[data-lib-filter]').fill('第一章');
     const lesson=page.locator('.lib-files [data-lib-preview]');
     await lesson.first().waitFor();
@@ -100,8 +92,7 @@ try{
     await page.getByText(subject.marker,{exact:false}).first().waitFor();
     await page.goto(base+'/#files/'+encodeURIComponent(ids[i]));
     await page.reload();
-    await panel.locator('summary').waitFor();
-    assert.doesNotMatch(await panel.textContent(),/本次新增/);
+    await page.locator('.lib-heading h2').getByText(subject.name,{exact:true}).waitFor();
   }
   await page.goto(base+'/#chat/advisor');
   const items=examWeek(ids);
@@ -132,7 +123,7 @@ try{
   assert.equal(await page.locator('.heat-cell,.heat-future').count(),371);
   assert.equal(Number(await page.locator('.activity-stat strong').innerText()),Object.keys(activity).length);
   assert.deepEqual(errors,[]);
-  console.log('空空间、班主任建课、同包两次授权、资料摘要与原文、跨年三科排期、刷新和足迹通过。');
+  console.log('空空间、班主任建课、同包两次授权、分科检索与原文、跨年三科排期、刷新和足迹通过。');
 }finally{
   await browser?.close();
   await wire.close();
