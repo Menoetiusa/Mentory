@@ -264,6 +264,12 @@ readout('交点',()=>eq.X().toFixed(0)+' 小时 / '+eq.Y().toFixed(0)+' 元');`,
   const card=page.frameLocator('[data-block-id="probability"] iframe');
   const control=card.locator('#u');
   await card.locator('#len').getByText('0.50',{exact:true}).waitFor();
+  assert.deepEqual(await control.evaluate(()=>{
+    const original=Mentory.getState(),cycle={};
+    cycle.self=cycle;
+    const rejected=[cycle,()=>3,1n,NaN,Infinity,new Date()].every(value=>Mentory.setState({value})===false);
+    return {rejected,unchanged:JSON.stringify(original)===JSON.stringify(Mentory.getState())};
+  }),{rejected:true,unchanged:true});
   await page.getByRole('button',{name:'操作教具',exact:true}).click();
   await page.frameLocator('[data-block-id="volatile"] iframe').getByRole('button',{name:'增加一粒'}).click();
   await control.press('ArrowRight');

@@ -68,6 +68,33 @@ function observeWidget(readoutRef) {
   return {controls,readouts};
 }
 
+// Shared by the sandbox and host. Reject values JSON would silently drop or coerce.
+export function encodeWidgetState(value) {
+  if (!value || typeof value!=='object' || Array.isArray(value)) return null;
+  try {
+    return JSON.stringify(value,function(key,item){
+      // A Date or custom toJSON can replace the original value before the replacer runs.
+      if (!Object.is(this[key],item)) throw new TypeError('教具状态包含自定义序列化');
+      if (item===null || typeof item==='string' || typeof item==='boolean' || Number.isFinite(item)) return item;
+      if (typeof item==='object' && (Array.isArray(item) || [null,Object.prototype].includes(Object.getPrototypeOf(item)))) return item;
+      throw new TypeError('教具状态需要可保存的 JSON 数据');
+    });
+  } catch { return null; }
+}
+
+function installState(initial,encode) {
+  let saved=encode(initial)??'{}';
+  window.Mentory=window.MindAlong={
+    getState:()=>JSON.parse(saved),
+    setState(value){
+      const next=encode(value);
+      if(next===null)return false;
+      saved=next;
+      return true;
+    }
+  };
+}
+
 export function buildWidgetDoc(html, token, savedState = {}) {
   const color=value=>/^[#(),.% a-zA-Z0-9-]+$/.test(value)?value:'';
   const computed=getComputedStyle(document.documentElement);
@@ -92,12 +119,13 @@ export function buildWidgetDoc(html, token, savedState = {}) {
     addEventListener('error',e=>{if(e.target instanceof HTMLScriptElement||e.target instanceof HTMLLinkElement)show();},true);
   })();</script>`;
   const mathStyles=showcase?'showcase/widget-katex.css':'katex/katex.min.css';
-  const bootstrap = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">${resourceNotice}<style>:root{--mindalong-accent:${accent};--mindalong-ink:${ink};--mindalong-paper:${paper};--mindalong-muted:${muted}}</style><link rel="stylesheet" href="${localAssets}${mathStyles}"><link rel="stylesheet" href="${localOrigin}/vendor/highlight/styles/github.min.css"><script src="${localOrigin}/vendor/katex/katex.min.js"></script><script src="${localOrigin}/vendor/markdown-it/markdown-it.min.js"></script><script src="${localOrigin}/vendor/highlight/highlight.min.js"></script><script>window.__MINDALONG_STATE__=${js(savedState?.app ?? savedState ?? {})};window.Mentory=window.MindAlong={getState:()=>window.__MINDALONG_STATE__,setState:value=>{window.__MINDALONG_STATE__=value}};</script>`;
+  const bootstrap = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">${resourceNotice}<style>:root{--mindalong-accent:${accent};--mindalong-ink:${ink};--mindalong-paper:${paper};--mindalong-muted:${muted}}</style><link rel="stylesheet" href="${localAssets}${mathStyles}"><link rel="stylesheet" href="${localOrigin}/vendor/highlight/styles/github.min.css"><script src="${localOrigin}/vendor/katex/katex.min.js"></script><script src="${localOrigin}/vendor/markdown-it/markdown-it.min.js"></script><script src="${localOrigin}/vendor/highlight/highlight.min.js"></script><script>(${installState.toString()})(${js(savedState?.app ?? savedState ?? {})},${encodeWidgetState.toString()});</script>`;
   const renderer = showcase ? `<script src="${localAssets}showcase/widget-render.js"></script>`
     : `<script type="module">import{typesetMathElement,installCodeCopy}from'${localOrigin}/vendor/mentory/markdown.js';(${renderWidget.toString()})({typesetMathElement,installCodeCopy});</script>`;
   const bridge = `${renderer}<script>(function(){
     const token=${js(token)}, saved=${js(savedState)}, type='mindalong:widget';
-    let app=window.__MINDALONG_STATE__||{}, restoring=true, pending,locked=false;
+    const {getState,setState}=window.Mentory;
+    let restoring=true, pending,locked=false;
     const readObservation=${observeWidget.toString()};
     const observe=ref=>readObservation(ref);
     let last, previous, start, holding=false;
@@ -114,8 +142,8 @@ export function buildWidgetDoc(html, token, savedState = {}) {
     const controls=()=>Array.from(document.querySelectorAll('input,select,textarea')).filter(el=>!['password','file'].includes(el.type));
     const key=(el,i)=>el.id||(el.name&&['checkbox','radio'].includes(el.type)?el.name+':'+el.value:el.name)||'control:'+i;
     function state(){const values=Object.create(null);controls().forEach((el,i)=>{
-      values[key(el,i)]={value:el.value,checked:el.checked,...(el.multiple&&el.options?{selected:[...el.selectedOptions].map(o=>o.value)}:{})};
-    });return {inputs:values,app,observation:observation()};}
+      values[key(el,i)]={value:el.value,...(typeof el.checked==='boolean'?{checked:el.checked}:{}),...(el.multiple&&el.options?{selected:[...el.selectedOptions].map(o=>o.value)}:{})};
+    });return {inputs:values,app:getState(),observation:observation()};}
     function contentHeight(){
       const body=document.body,root=document.documentElement;if(!body)return 0;
       const box=body.getBoundingClientRect(),style=getComputedStyle(body);
@@ -134,7 +162,11 @@ export function buildWidgetDoc(html, token, savedState = {}) {
     }
     function post(event='state',requestId){parent.postMessage({type,token,event,requestId,studentAction:event==='state' && Boolean(start),...(event==='height'?{}:{state:state()}),height:contentHeight()},'*');}
     function schedule(){clearTimeout(pending);pending=setTimeout(()=>{post();if(!holding)start=undefined;},30);}
-    window.Mentory=window.MindAlong={getState:()=>app,observe,setState:value=>{app=value;window.__MINDALONG_STATE__=value;if(!restoring)post();}};
+    window.Mentory=window.MindAlong={getState,observe,setState(value){
+      if(!setState(value))return false;
+      if(!restoring)post();
+      return true;
+    }};
     function restore(){if(!restoring)return;controls().forEach((el,i)=>{const name=key(el,i), stored=saved.inputs?.[name]??saved.inputs?.[el.name], flat=saved.app?.[name]??saved[name];const value=stored||(flat!==undefined?{value:flat}:null);if(value){el.value=value.value;el.checked=!!value.checked;if(el.multiple&&el.options&&value.selected)for(const opt of el.options)opt.selected=value.selected.includes(opt.value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}});restoring=false;Promise.all([document.fonts?.ready,window.__MINDALONG_RENDER_READY__]).then(()=>setTimeout(()=>{last=observe();const old=saved.observation;if(old&&same(last,{controls:old.controls,readouts:old.readouts}))previous=old.previous;post('ready');},0));}
     for(const name of ['pointerdown','keydown'])document.addEventListener(name,event=>{
       if(restoring||locked||event.repeat)return;

@@ -22,6 +22,8 @@ try {
   const formula={id:'jacobian',type:'markdown',title:'雅可比',markdown:'$$\nJ=-1\n$$'};
   const disclosure={id:'conditions',type:'html',title:'其他分支',html:
     '<p class="lead">已知两点在同一区间。</p><details><summary>展开提示</summary><div class="katex-display"><p class="inside">先用 $x&lt;y$ 再切分。</p></div></details><p class="tail">最后对称处理。</p>'};
+  const step='<p class="repeat">约束 $p_1x_1+p_2x_2=m$ 代入后求导。</p>';
+  disclosure.html+='<details><summary>一阶条件</summary>'+step+step+'</details>';
   active.blocks=[block,formula,disclosure];
   await app.store.saveBoard(teacher.id,board,{expectedVersion:board.version});
   const context=await browser.newContext({viewport:{width:1560,height:1000},serviceWorkers:'block'});
@@ -165,6 +167,74 @@ try {
   assert.equal((await archivedFormula.getAttribute('data-tex')).trim(),'J=-1');
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
+  const question='同样的预算约束在第二处怎么用？';
+  await draft.fill(question);
+  await details.getByText('一阶条件',{exact:true}).click();
+  const rows=details.locator('.repeat');
+  for(const [index,count] of [[1,1],[0,2],[1,2]]){
+    await rows.nth(index).scrollIntoViewIfNeeded();
+    await rows.nth(index).evaluate(row=>{
+      const selection=getSelection();
+      selection.setBaseAndExtent(row.lastChild,row.lastChild.length,row.firstChild,0);
+    });
+    await quote.click();
+    await chip.nth(count-1).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.id==='message-input');
+    assert.equal(await chip.count(),count);
+  }
+  await page.reload();
+  await chip.nth(1).waitFor();
+  assert.equal(await draft.inputValue(),question);
+  assert.equal(await chip.count(),2);
+  const sent=page.waitForResponse(res=>res.url()===base+'/api/messages'&&res.request().method()==='POST');
+  await page.locator('#send-button').click();
+  const replyData=await sent;
+  assert.equal(replyData.ok(),true,await replyData.text());
+  const nextRun=app.store.getRun((await replyData.json()).runId);
+  const refs=app.store.getMessage(teacher.id,nextRun.userMessageId).boardReferences;
+  assert.equal(refs.length,2);
+  assert.equal(refs[0].passage.quote,'约束 \\(p_1x_1+p_2x_2=m\\) 代入后求导。');
+  assert.equal(refs[0].passage.quote,refs[1].passage.quote);
+  assert.ok(refs[0].passage.start>refs[1].passage.start);
+  const links=page.locator('[data-message-id="'+nextRun.userMessageId+'"] [data-board-reference-link]');
+  for(const index of [0,1]){
+    await links.nth(index).click();
+    await page.waitForFunction(()=>CSS.highlights.has('board-reference-passage'));
+    assert.ok(await dialog.locator('.repeat').nth(1-index).evaluate(row=>{
+      const [range]=CSS.highlights.get('board-reference-passage');
+      const rect=range.getBoundingClientRect(),view=row.closest('.history-viewport').getBoundingClientRect();
+      return row.contains(range.startContainer) && row.contains(range.endContainer)
+        && row.closest('details').open && rect.height>0 && rect.top>=view.top && rect.bottom<=view.bottom;
+    }));
+    await page.keyboard.press('Escape');
+    // A role locator stops matching a hidden dialog before its close handler
+    // clears the highlight. Wait for the actual DOM node to be removed.
+    await page.locator('dialog.board-history').waitFor({state:'detached'});
+    assert.ok(await page.evaluate(()=>!CSS.highlights.has('board-reference-passage')));
+  }
+  for(const width of [1560,390]){
+    await page.setViewportSize({width,height:844});
+    await page.evaluate(async()=>{
+      const {openBoardHistory}=await import('/board-history.js');
+      const {boardReferenceHash}=await import('/board-reference.js');
+      const {emptyBoard}=await import('/board.js');
+      const board=emptyBoard(),sheet=board.pages[0];
+      const block={id:'nested',type:'html',html:
+        '<p>$$J=-1$$</p><details><summary>第二步</summary><details><summary>推导</summary>$$J=-1$$</details></details>'+
+        '<details><summary>第三步</summary>其他内容</details>'};
+      sheet.blocks.push(block);
+      openBoardHistory({submission:{board},reference:{pageId:sheet.id,blockId:block.id,
+        sourceHash:await boardReferenceHash(block),formula:{ordinal:2,tex:'J=-1'}}});
+    });
+    await archivedFormula.waitFor({timeout:5000});
+    assert.deepEqual(await dialog.locator('details').evaluateAll(nodes=>nodes.map(n=>n.open)),[true,true,false]);
+    assert.ok(await archivedFormula.evaluate(el=>{
+      const rect=el.getBoundingClientRect(),view=el.closest('.history-viewport').getBoundingClientRect();
+      return el.closest('details details') && rect.top>=view.top && rect.bottom<=view.bottom;
+    }));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+  }
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
   await writeFile(path.join(output,'summary.json'),JSON.stringify({source,identity,revealed,focused,errors,blocked},null,2)+'\n');

@@ -39,6 +39,8 @@
 | 安装、发行与页面 | `tests/package-allowlist.test.mjs` 检查学生包清单、文档入口、资源和代码闭包及可复现性。从新目录安装，检查健康和零态，核对模型、服务、端口和数据位置。桌面、窄屏、键盘、输入及触控专项按实际使用入口验收。发布门槛见[发布](VERSIONING.md)。 |
 | 仓库可移植性 | 日常守卫扫描跟踪文件中指定的 POSIX 用户目录前缀、含反斜杠的 Windows C 或 c 盘前缀、文件 URL 前缀及凭据标记，并报告行号。绝对外部路径由运行时配置传入。真实两科 PDF 通过 `MENTORY_LIVE_PROBABILITY_PDF`、`MENTORY_LIVE_MICROECONOMICS_PDF` 或 `tests/fixtures/live/` 提供，缺省时明确跳过。真实模型验收可使用 `MENTORY_API_KEY_FILE`。浏览器目录走 Playwright 默认解析或 `PLAYWRIGHT_BROWSERS_PATH`。 |
 
+共享黑板和教具专项使用 `TMPDIR=/tmp`。运行 `node --test tests/widget-state.test.mjs` 检查异常参数、过期和重复回执。用 `node tests/graph-widget-browser.mjs` 检查参数无效时能否保留上次状态。用 `node tests/board-anchor-browser.mjs` 核对转屏后引用可见、主动滚动后保留阅读位置。用 `node tests/board-passage-browser.mjs` 核对宽屏和 390 像素视口中重复公式的折叠回跳。用 `node tests/portfolio-frontier-browser.mjs` 通过教师工具加载 [双资产教具样例](../tests/fixtures/portfolio-frontier.html)，核对风险边界、连续调参后的冻结读数、刷新和历史回看，外部请求应为零。
+
 用 `npm run test:layout` 检查分栏四边、1920 像素聚焦适宽和手机冻结图。用 `node tests/board-anchor-browser.mjs` 和 `node tests/board-turn-handoff-browser.mjs` 检查内联文字、新建页、锚点及交接恢复。运行 `npm run test:reader` 和 `npm run test:library`，从 Markdown 链接、资料库预览和历史引用对照 PDF 物理页，检查选区动作、草稿与批注。用 `node tests/ui-controls-browser.mjs` 核对六个标签横向滚动，用 `node tests/course-directory-browser.mjs` 检查原生滚动、课程菜单、归档恢复。运行 `node tests/showcase-reader-browser.mjs` 时将 TMPDIR 指向仓库外的独立磁盘目录，检查合成 PDF 的脱敏导出、静态浏览、版权提示与禁写。
 
 运行 `node tests/entry-continuity-browser.mjs`，用隔离课程检查群聊返回与私教共读、视频列表挂起与失败重试、上次老师、停点 503 后的最新写入和 Stage 暂停回执。核对百行历史的资料版本键与 499、500 像素板面缩放。用 `tests/tutor-submission-browser.test.mjs` 核对非空草稿、刷新后圈画提交与回执后的普通提问。

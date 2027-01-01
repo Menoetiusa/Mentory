@@ -1,5 +1,5 @@
 import { strokePath } from './ink.js';
-import { buildWidgetDoc } from './widget-shell.js';
+import { buildWidgetDoc, encodeWidgetState } from './widget-shell.js';
 import { renderMarkdown, typesetMathElement, isolateMath } from './markdown.js';
 import { escapeHtml,decodeHtmlEntities,boardPageTitle } from './text-utils.js';
 import { boardReferenceFormulaTargets, boardReferenceSource } from './board-reference.js';
@@ -155,9 +155,21 @@ export class BoardRenderer {
  const invitation=this.surface.querySelector('.board-empty');
  if(invitation)invitation.hidden=Boolean(this.page.ink.length||this.page.notes.length);
  svg.replaceChildren();for(const stroke of this.page.ink||[]){if(!stroke.points?.length)continue;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',strokePath(stroke));path.setAttribute('stroke',stroke.color||'#d85d53');path.setAttribute('stroke-width',stroke.width||3);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);}const notes=this.surface.querySelector('.note-layer');notes.replaceChildren();for(const note of this.page.notes||[]){const el=document.createElement('div');el.className='student-note';el.textContent=note.text;el.style.cssText=`left:${Number(note.x)||32}px;top:${Number(note.y)||100}px;color:${/^#[0-9a-f]{3,8}$/i.test(note.color)?note.color:'#c76444'}`;notes.append(el);typesetMathElement(el,{inlineMarkdown:true});}}
- handleMessage(event){const d=event.data;if(d?.type!=='mindalong:widget')return;const item=this.frames.get(d.token);if(!item||event.source!==item.frame.contentWindow)return;if(d.event==='captured')this.captureRequests.get(d.requestId)?.(d.token,d.state);
-   if(d.state&&typeof d.state==='object'){
-     const changed=JSON.stringify(item.widget.state||{})!==JSON.stringify(d.state);
+ handleMessage(event){
+   const d=event.data;
+   if(d?.type!=='mindalong:widget')return;
+   const item=this.frames.get(d.token);
+   if(!item||event.source!==item.frame.contentWindow)return;
+   if(['ready','state','captured'].includes(d.event)){
+     const encoded=encodeWidgetState(d.state), observation=d.state?.observation;
+     if(!encoded || observation?.version!==2 ||
+        ![d.state.inputs,d.state.app,observation.controls,observation.readouts]
+          .every(value=>value && typeof value==='object' && !Array.isArray(value)))return;
+     if(d.event==='captured'){
+       const accept=this.captureRequests.get(d.requestId);
+       if(!accept?.(d.token,d.state))return;
+     }
+     const changed=JSON.stringify(item.widget.state||{})!==encoded;
      const studentAction=item.ready&&d.studentAction===true;
      // The initial observation belongs to this view. After an interaction,
      // retain later asynchronous updates from the same live widget.
@@ -192,6 +204,7 @@ export class BoardRenderer {
          received.set(this.frames.get(token).block.id,state);
          pending.delete(token);
          if(!pending.size)resolve();
+         return true;
        });
        timer=setTimeout(resolve,1200);
        for(const [token,item] of this.frames){

@@ -32,7 +32,7 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
   const viewport = find('.history-viewport'), paper = find('.history-paper'), host = find('.history-host');
   const select = find('.history-pages select'), zoomSelect = find('[data-zoom]'), status = find('.history-status');
   let renderer, saved, image, mode, pageIndex, zoom, scale = 1, boardPosition, observer, confirmedReference;
-  let passageHighlight;
+  let passageHighlight, referenceTarget, referenceTop;
   let loadAttempt = 0;
   const showTime = value => {
     const date = new Date(value);
@@ -47,11 +47,19 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
     const width = mode === 'board' ? renderer?.page.width : image?.naturalWidth;
     const height = mode === 'board' ? source?.offsetHeight : image?.naturalHeight;
     if (!source || !width || !height || !viewport.clientWidth) return;
+    const oldScale=scale, logicalTop=viewport.scrollTop/oldScale;
+    // A taller viewport can clamp scrollTop before ResizeObserver runs.
+    const maxTop=Math.max(0,viewport.scrollHeight-viewport.clientHeight);
+    if(referenceTarget && Math.abs(viewport.scrollTop-Math.min(referenceTop,maxTop))>=1)referenceTarget=null;
     scale = zoom ?? Math.min(1, viewport.clientWidth / width);
     if (mode === 'board') renderer.setScale(scale);
     else source.style.transform = `scale(${scale})`;
     paper.style.width = Math.round(width * scale) + 'px';
     paper.style.height = Math.ceil(height * scale) + 'px';
+    // A reference near the bottom may have been clamped far below the top.
+    // After the reader scrolls away, keep their logical position instead.
+    if(referenceTarget)showTarget(referenceTarget,false);
+    else if(mode==='board' && scale!==oldScale)viewport.scrollTop=logicalTop*scale;
     const choice = zoom == null ? zoomSelect.options[0] : [...zoomSelect.options].find(option => Number(option.value) === zoom);
     const custom = zoomSelect.options[zoomSelect.options.length - 1];
     custom.textContent = Math.round(scale * 100) + '%';
@@ -64,7 +72,7 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
     const originY = viewport.scrollTop / scale;
     zoom = next;
     layout();
-    viewport.scrollTo(Math.max(0, originX * scale - viewport.clientWidth / 2), originY * scale);
+    viewport.scrollTo(Math.max(0, originX * scale - viewport.clientWidth / 2), mode==='board'?viewport.scrollTop:originY*scale);
   }
   function showReadingsWarning(differences=[]) {
     if(!differences.length){status.hidden=true;return;}
@@ -73,6 +81,8 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
   }
   function showTarget(target, focus) {
     viewport.scrollTop+=target.getBoundingClientRect().top-viewport.getBoundingClientRect().top-20;
+    referenceTarget=target;
+    referenceTop=viewport.scrollTop;
     if(focus){
       const destination=target instanceof Range ? target.startContainer.parentElement.closest('.board-block') : target;
       if(destination){destination.tabIndex=-1;destination.focus({preventScroll:true});}
@@ -86,6 +96,7 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
   function showMode(next, position) {
     if (!dialog.open) return;
     if (mode === 'board') boardPosition = {x:viewport.scrollLeft / scale, y:viewport.scrollTop / scale, zoom};
+    referenceTarget=null;
     renderer?.destroy();
     clearPassageHighlight();
     renderer = null;
@@ -96,7 +107,7 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
     for (const b of dialog.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
     find('.history-pages').hidden = mode !== 'board';
     viewport.hidden = false;
-    let target, missingReference='', initialReferenceTop;
+    let target, missingReference='';
     if (mode === 'board') {
       status.hidden = true;
       const page = saved.board.pages[pageIndex];
@@ -121,7 +132,12 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
           const {ordinal,tex}=confirmedReference.formula;
           target=wrap&&boardReferenceFormulaTargets(block,wrap)
             .find(({formula})=>formula.ordinal===ordinal&&formula.tex===tex)?.element;
-          target?.classList.add('board-reference-formula-target');
+          if(target){
+            const range=document.createRange();
+            range.selectNode(target);
+            revealBoardPassage(wrap,range);
+            target.classList.add('board-reference-formula-target');
+          }
           if(!target)missingReference='原公式暂时无法定位。仍可查看当时保存的题页。';
         }else{
           target=wrap;
@@ -137,9 +153,6 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
       const active=renderer;
       void active.ready().then(()=>{
         if(active!==renderer)return;
-        // Images or a widget above the target can finish laying out after the
-        // first scroll. Let the reader take over once they change position.
-        if(initialReferenceTop!==undefined&&Math.abs(viewport.scrollTop-initialReferenceTop)<1)showTarget(target,false);
         return active.compareSubmittedReadings(page);
       }).then(differences=>{
         if(active===renderer && differences && !missingReference)showReadingsWarning(differences);
@@ -164,7 +177,6 @@ export function openBoardHistory({api, teacherId, messageId, submission, imageUr
     viewport.scrollTo((position?.x || 0) * scale, (position?.y || 0) * scale);
     if(target&&position?.revealReference){
       showTarget(target,true);
-      initialReferenceTop=viewport.scrollTop;
     }
   }
   async function showHistory(data, warning='', ticket=loadAttempt) {

@@ -126,5 +126,51 @@ try{
   await page.getByLabel('这一页的主题').fill('独立练习');
   await page.getByLabel('这一页的主题').press('Enter');
   await page.waitForFunction(()=>document.querySelector('#board-page-select').selectedOptions[0]?.label.endsWith('独立练习'));
+  // Keep one deep reference open while rotating the viewport. Do not scroll it into view in the test.
+  async function checkRotation(atEnd){
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(async atEnd=>{
+      const {openBoardHistory}=await import('/board-history.js');
+      const {boardReferenceHash}=await import('/board-reference.js');
+      const {emptyBoard}=await import('/board.js');
+      const board=emptyBoard(),sheet=board.pages[0];
+      const spacer='<p style="height:2400px">推导步骤</p>';
+      const block={id:'deep',type:'html',html:spacer+'$$y=3x$$'+(atEnd?'':spacer)};
+      sheet.blocks.push(block);
+      openBoardHistory({submission:{board},reference:{pageId:sheet.id,blockId:block.id,
+        sourceHash:await boardReferenceHash(block),formula:{ordinal:1,tex:'y=3x'}}});
+    },atEnd);
+    const target=page.locator('.board-history .board-reference-formula-target');
+    await target.waitFor();
+    let tip;
+    for(const [width,height] of [[390,844],[720,390],[1440,900],[390,844]]){
+      await page.setViewportSize({width,height});
+      const result=await target.evaluate(async(el,tip)=>{
+        const {measureBoardTargets,locateBoardMark}=await import('/board-anchors.js');
+        await document.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const surface=el.closest('.history-host').firstElementChild;
+        const view=el.closest('.history-viewport').getBoundingClientRect();
+        const base=surface.getBoundingClientRect(),scale=base.width/surface.offsetWidth;
+        const rect=el.querySelector('.katex-html > .base').getBoundingClientRect();
+        const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+        tip??=[(x-base.x)/scale,(y-base.y)/scale];
+        const hit=locateBoardMark({kind:'arrow',points:[tip]},measureBoardTargets(surface),'replay');
+        return {tip,targets:hit.targets,offset:y-view.top,height:view.height};
+      },tip);
+      tip=result.tip;
+      assert.deepEqual(result.targets,[{blockId:'deep',kind:'formula',ordinal:1,excerpt:'y=3x'}]);
+      assert.ok(result.offset>0 && result.offset<result.height,`${width}px 公式中心距视口顶部 ${result.offset}，可见高度 ${result.height}`);
+    }
+    const viewport=page.locator('.history-viewport');
+    await viewport.evaluate(el=>el.scrollTop=100);
+    await page.setViewportSize({width:720,height:390});
+    await page.waitForFunction(()=>document.querySelector('.history-viewport').scrollTop>150);
+    assert.ok(await viewport.evaluate(el=>el.scrollTop<250),'手动滚动后不再强制跳回引用');
+    await page.keyboard.press('Escape');
+    await target.waitFor({state:'detached'});
+  }
+  await checkRotation(false);
+  await checkRotation(true);
   console.log('板书圈画：跨式候选、箭尖、注记、视口外与非当前页、手机转屏、改板后的原指向及历史回看均已核对。',dir);
 } finally {await browser?.close();await app.close();}

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/vendor/jsxgraph/jsxgraph.css">
+<script src="/vendor/jsxgraph/jsxgraphcore.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:12px;color:#203246;background:white;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+p{margin:4px 0}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+button{font:inherit;font-size:14px;color:#08685f;background:white;border:1px solid #90bcb6;border-radius:5px;padding:5px 10px;cursor:pointer}
+button:hover{background:#edf8f6}
+#plot{height:300px;width:100%;border:0}
+.legend{font-size:14px;display:flex;gap:14px;flex-wrap:wrap}
+label{display:grid;grid-template-columns:7em 1fr 4em;gap:6px;align-items:center;margin:8px 0}
+input{width:100%;min-width:0;accent-color:#08776c}
+label output{text-align:right}
+section{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;border-top:1px solid #d7e2ea;padding-top:10px}
+section output{display:block;font-weight:650;font-size:1.25em}
+.math{overflow-x:auto;font-size:14px}
+</style>
+</head>
+<body>
+<header><p>无卖空 · A 收益 8%，波动率 12% · B 收益 15%</p>
+<button type="button" id="reset">恢复初始参数</button></header>
+<div class="legend"><span style="color:#08776c">━ 有效前沿</span><span style="color:#637991">┄ 其他组合</span><span style="color:#ad5419">● 当前组合</span><span>◆ 最小方差</span></div>
+<div id="plot" class="jxgbox" role="img" aria-label="风险与预期收益的可行组合"></div>
+<label>A 权重 <input type="range" id="weight" min="0" max="100" value="50"><output id="wLabel" for="weight"></output></label>
+<label>相关系数 ρ <input type="range" id="rho" min="-1" max="1" step="0.01" value="0.3"><output id="rLabel" for="rho"></output></label>
+<label>B 波动率 <input type="range" id="vol" min="15" max="40" value="25"><output id="vLabel" for="vol"></output></label>
+<section>
+<div>预期收益<output id="expected" for="weight"></output></div>
+<div>组合风险<output id="risk" for="weight rho vol"></output></div>
+<div>最小方差 A 权重<output id="minimum" for="rho vol"></output></div>
+</section>
+<div class="math">\[\sigma_p^2=w^2\sigma_A^2+(1-w)^2\sigma_B^2+2w(1-w)\rho\sigma_A\sigma_B\]</div>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id);
+  const graph=JXG.JSXGraph.initBoard('plot',{
+    boundingbox:[-6,17,44,6],showNavigation:false,showCopyright:false,
+    pan:{enabled:false},zoom:{enabled:false},keyboard:{enabled:false}
+  });
+  const line={fixed:true,highlight:false,strokeColor:'#d7e2ea',strokeWidth:1};
+  const text={fixed:true,highlight:false,fontSize:13,color:'#43576d'};
+  graph.suspendUpdate();
+  for(let x=0;x<=40;x+=10){
+    graph.create('segment',[[x,8],[x,15]],line);
+    graph.create('text',[x,7.45,String(x)],{...text,anchorX:'middle'});
+  }
+  for(const y of [8,10,12,15]){
+    graph.create('segment',[[0,y],[40,y]],line);
+    graph.create('text',[-1,y,String(y)],{...text,anchorX:'right'});
+  }
+  graph.create('text',[0,16.25,'预期收益 (%)'],text);
+  graph.create('text',[40,6.6,'风险 (%)'],{...text,anchorX:'right'});
+  const saved=Mentory.getState();
+  const controls=['weight','rho','vol'].map(el);
+  for(const input of controls){
+    if(Number.isFinite(saved[input.id]))input.value=saved[input.id];
+    input.addEventListener('input',update);
+  }
+  el('reset').addEventListener('click',()=>{
+    for(const input of controls)input.value=input.defaultValue;
+    update();
+  });
+  // Volatilities and returns are in percentage points. B is always riskier than A.
+  let w,r,b,minimum;
+  const mean=t=>15-7*t;
+  const risk=t=>t===0 ? b : Math.hypot(12*t+r*b*(1-t),b*(1-t)*Math.sqrt(1-r*r));
+  const curve=(name,from,to,color,dash)=>graph.create('curve',
+    [t=>risk(from()+t*(to()-from())),t=>mean(from()+t*(to()-from())),0,1],
+    {name,strokeColor:color,strokeWidth:3,dash,highlight:false,fixed:true});
+  const point=(name,value,color,face,size)=>graph.create('point',[()=>risk(value()),()=>mean(value())],
+    {name,color,face,size,withLabel:false,fixed:true,highlight:false});
+  function update(){
+    const [weight,rho,vol]=controls.map(input=>input.valueAsNumber);
+    w=weight/100;r=rho;b=vol;
+    minimum=Math.min(1,Math.max(0,(b*b-12*r*b)/(144+b*b-24*r*b)));
+    el('wLabel').value=weight+'%';
+    el('rLabel').value=r.toFixed(2);
+    el('vLabel').value=b+'%';
+    el('expected').value=mean(w).toFixed(2)+'%';
+    el('risk').value=risk(w).toFixed(2)+'%';
+    el('minimum').value=(100*minimum).toFixed(2)+'%';
+    graph.update();
+    Mentory.setState({weight,rho,vol,expected:mean(w),risk:risk(w),minimum});
+  }
+  update();
+  curve('有效前沿',()=>0,()=>minimum,'#08776c',0);
+  curve('其他组合',()=>minimum,()=>1,'#637991',2);
+  point('最小方差',()=>minimum,'#203246','diamond',7);
+  point('当前组合',()=>w,'#c76520','o',4);
+  graph.unsuspendUpdate();
+})();
+</script>
+</body>
+</html>
