@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {createApp} from '../server/app.mjs';
+import {examWeek,mixedCourses} from './fixtures/standard-course-pack.mjs';
 
 const root=process.cwd(), dir=path.join(root,'test-results','plan-calendar-'+Date.now());
 await fs.mkdir(dir,{recursive:true});
@@ -228,6 +229,31 @@ try {
   await switchTestSpace('data');await checkSavedView();
   await filter.selectOption('');
   assert.ok(await page.getByRole('button',{name:'显示已完成'}).isVisible());
+  await switchTestSpace('exam-week');
+  const ids=[];
+  for(const name of [...mixedCourses.map(c=>c.name),'公司金融']){
+    ids.push((await app.store.createCourse({name})).course.id);
+  }
+  await app.store.updatePlan({items:examWeek(ids)});
+  await page.reload();
+  await showCalendar();
+  await jump('2026-12-31');
+  assert.equal(await dateButton('2026-12-31').locator('.cal-extra').innerText(),'+2');
+  assert.deepEqual(await agenda.locator('.cal-course').allTextContents(),['微观经济学','概率论与数理统计','公司金融']);
+  await page.setViewportSize({width:390,height:844});
+  await calendar.locator('[data-cal-next]').click();
+  assert.equal(await detail(),'2027-01-31');
+  await dateButton('2027-01-07').click();
+  assert.equal(await agenda.locator('.cal-agenda-row').count(),5);
+  assert.ok(await agenda.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await agenda.locator('[data-edit-task="exam-1-0"]').click();
+  await form.locator('[name=scheduledDate]').fill('2027-01-07');
+  await form.locator('[type=submit]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  assert.equal(await agenda.locator('.cal-agenda-row').count(),5);
+  assert.match(await agenda.innerText(),/计划并截止/);
+  await jump('2026-12-31');
+  assert.deepEqual(await agenda.locator('.cal-course').allTextContents(),['微观经济学','公司金融']);
   assert.deepEqual(errors,[]);
   console.log('首屏加载时直达独立学习安排、与资料库中的班主任文档往返、手机资料位置切换和唯一导航高亮，以及清单与日历编辑、窄屏触控改期和同端口工作区 A→B→A 刷新恢复通过。',dir);
 } finally { await browser.close();await app.close(); }

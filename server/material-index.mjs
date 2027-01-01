@@ -38,7 +38,7 @@ export function materialIndexMarkdown(course,markdownPath) {
   if (!files.size) parts.push('尚未导入资料。');
   if (course.materialHistory?.length) {
     parts.push('## 来源目录中的旧版本\n\n'+course.materialHistory.map(file=>
-      '- ['+file.name.replace(/[\r\n]/g,' ')+']('+markdownPath(file.relativePath)+') · '+file.sha256.slice(0,12)).join('\n'));
+      '- ['+file.name.replace(/[\r\n]/g,' ').replace(/[\\\[\]*_`~&<>]/g,'\\$&')+']('+markdownPath(file.relativePath)+') · '+file.sha256.slice(0,12)).join('\n'));
   }
   return parts.join('\n\n')+'\n';
 }

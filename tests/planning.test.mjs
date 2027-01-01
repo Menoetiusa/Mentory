@@ -1,3 +1,5 @@
+import {examWeek,mixedCourses} from './fixtures/standard-course-pack.mjs';
+import {advisorOverview} from '../public/planner.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { teachingTools } from '../server/teaching-tools.mjs';
@@ -217,4 +219,32 @@ test('按师生指定的顺序移动同级或整支提纲，移动、冲突和�
   reviseTask(draft,{action:'remove',task:{id:'b'}});
   assert.deepEqual(draft.plan.items.filter(t=>!t.parentId).map(t=>t.id),['c','a']);
   assert.equal(draft.plan.items.find(t=>t.id==='d').parentId,'c');
+});
+
+test('三科跨年冲刺：周预算不足仍保留每项，按日期展示，改期和完成只影响指定任务',()=>{
+  const courses=[...mixedCourses.map(c=>c.name),'公司金融'].map((name,i)=>({id:'c'+i,name}));
+  const draft={courses,plan:{items:[]}};
+  const items=examWeek(courses.map(c=>c.id));
+  revisePlan(draft,{items});
+  const minutes=rows=>rows.reduce((sum,item)=>sum+item.duration,0);
+  const week=()=>draft.plan.items.filter(t=>!t.done && t.scheduledDate>='2026-12-28' && t.scheduledDate<='2027-01-03');
+  assert.equal(week().length,12);
+  assert.equal(minutes(week())-420,180);
+  assert.deepEqual(courses.map(c=>minutes(week().filter(t=>t.courseId===c.id))),[180,240,180]);
+  const upcoming=()=>[...advisorOverview(draft,new Date(2026,11,28,12)).matchAll(/data-toggle-task="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(upcoming(),['exam-0-1','exam-1-1','exam-2-1']);
+  const other=structuredClone(draft.plan.items.filter(t=>t.courseId!=='c1'));
+  reviseTask(draft,{action:'edit',task:{id:'exam-1-0',title:'复习错题',scheduledDate:'2027-01-07'}});
+  reviseTask(draft,{action:'toggle',task:{id:'exam-1-1',done:true}});
+  assert.equal(minutes(week()),495);
+  assert.equal(draft.plan.items.length,12);
+  assert.deepEqual(upcoming(),['exam-0-1','exam-2-1','exam-0-0']);
+  assert.deepEqual(draft.plan.items.filter(t=>t.courseId!=='c1'),other);
+  const task=draft.plan.items.find(t=>t.id==='exam-1-0');
+  assert.deepEqual([task.courseId,task.dueDate,task.duration],['c1','2027-01-07',60]);
+  const render=selected=>planCalendarHtml(draft,{selected},draft.plan.items,{title:t=>t,checkbox:()=>''});
+  const agenda=render('2027-01-07').split('class="cal-agenda-list"')[1];
+  assert.equal((agenda.match(/class="cal-agenda-row/g)||[]).length,5);
+  assert.equal((agenda.match(/data-edit-task="exam-1-0"/g)||[]).length,1);
+  assert.match(agenda,/计划并截止/);
 });

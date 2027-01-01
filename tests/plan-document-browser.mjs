@@ -125,10 +125,13 @@ try {
   assert.equal(await form.locator('.plan-editor-notes,[name=notes],[name=availableTime],[name=reason]').count(),0);
   await form.locator('[data-close-modal]').click();
   const {course:accounting}=(await (await page.request.post(url+'/api/courses',{data:{name:'财务会计'}})).json());
+  const message=await app.store.addMessage(course.teacherId,{role:'user',text:'我列出了两次抽样的结果。'});
+  const record=await app.store.addLearningRecord(course.id,{teacherId:course.teacherId,messageId:message.id,summary:'已列出抽样结果'});
+  const learningBasis={courseId:course.id,recordId:record.id,revision:record.revision};
   const semester=[
     {id:'finance',title:'准备一月的财务会计期末考试',courseId:accounting.id,dateLabel:'2027 年 1 月'},
     {id:'balances',title:'试做一张完整的资产负债表',parentId:'finance',dueDate:'2027-01-12'},
-    {id:'stats',title:'用两种方法解释条件概率',courseId:course.id,parentId:'finance',dueDate:'2027-01-12'},
+    {id:'stats',learningBasis,title:'用两种方法解释条件概率',courseId:course.id,parentId:'finance',dueDate:'2027-01-12'},
   ];
   await app.store.updatePlan({items:semester},{mergeItems:true});
   await page.reload();
@@ -161,6 +164,37 @@ try {
   assert.equal(await listView.getAttribute('aria-pressed'),'false');
   await listView.click();
   await filter.selectOption('');await page.screenshot({path:path.join(dir,'semester.png')});
+
+  // Both editors must keep the bound course in the submitted data.
+  await page.locator('[data-outline-id=stats] [data-edit-task=stats]').click();
+  async function checkBoundCourse(editor){
+    await editor.locator('.task-extra summary').click();
+    assert.equal(await editor.locator('select[name=courseId]').count(),0);
+    assert.equal(await editor.locator('[name=courseId]').inputValue(),course.id);
+    assert.match(await editor.innerText(),/概率统计.*学习记录/);
+  }
+  await checkBoundCourse(single);
+  await single.locator('[name=scheduledDate]').fill('2027-01-10');
+  await single.locator('[type=submit]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  const stats=()=>app.store.getPlan().items.find(item=>item.id==='stats');
+  assert.equal(stats().scheduledDate,'2027-01-10');
+  assert.deepEqual(stats().learningBasis,learningBasis);
+  await page.locator('#edit-plan').click();
+  const bound=form.locator('[data-draft-id=stats]'), ordinary=form.locator('[data-draft-id=balances]');
+  await bound.locator('> summary').click();
+  await checkBoundCourse(bound);
+  await bound.locator('[name=scheduledDate]').fill('2027-01-11');
+  await ordinary.locator('> summary').click();
+  await ordinary.locator('.task-extra summary').click();
+  await ordinary.locator('select[name=courseId]').selectOption(course.id);
+  await form.locator('[type=submit]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  assert.equal(app.store.getPlan().items.find(item=>item.id==='balances').courseId,course.id);
+  assert.equal(stats().courseId,course.id);
+  assert.equal(stats().scheduledDate,'2027-01-11');
+  assert.equal(stats().dueDate,'2027-01-12');
+  assert.deepEqual(stats().learningBasis,learningBasis);
 
   // A multi-semester plan must not mount a full list of possible parents for each closed row.
   await app.store.updatePlan({items:Array.from({length:450},(_,i)=>({title:'各周读书安排 '+i,courseId:accounting.id}))},{mergeItems:true});

@@ -56,6 +56,8 @@ export async function inspectCollection(directory,{identity,signal,preserveSourc
     if(dir!==root && !entries.length){
       const relative=path.relative(root,dir).split(path.sep).join('/');
       if(reason)skipped.push({relative,reason});
+      // Ignore empty macOS archive scaffolding without discarding real files under it.
+      else if(relative.split('/').includes('__MACOSX'))skipped.push({relative,reason:'空的系统元数据目录'});
       else emptyDirectories.push(relative);
     }
     for (const entry of entries) {
@@ -92,17 +94,29 @@ function importFingerprint(store,courseId,folder,manifest) {
   return createHash('sha256').update(JSON.stringify([store.getWorkspace().id,courseId,folder,manifest.id,
     manifest.skipped,manifest.files.map(file=>[file.relative,file.size,file.asset])])).digest('hex');
 }
-function importCounts(course,manifest,records) {
-  const documents=manifest.files.filter(file=>!file.asset);
-  const known=new Set(course.materials.map(file=>file.id));
-  const added=documents.filter(file=>!known.has(archiveDocumentId(manifest,file))).length;
-  const counts={newDocuments:added,duplicateDocuments:documents.length-added};
-  if (records) {
-    const unique=documents.map(file=>records.get(archiveDocumentId(manifest,file)));
-    const kinds=unique.map(record=>record ? materialExtraction(record) : 'no-text');
-    Object.assign(counts,{searchable:kinds.filter(kind=>kind==='searchable').length,
-      scannedPdfs:kinds.filter(kind=>kind==='scanned-pdf').length,otherWithoutText:kinds.filter(kind=>kind==='no-text').length});
+export function extractionCounts(files) {
+  const counts={searchable:0,scannedPdfs:0,otherWithoutText:0};
+  for(const file of files){
+    const kind=materialExtraction(file);
+    if(kind==='searchable')counts.searchable++;
+    else if(kind==='scanned-pdf')counts.scannedPdfs++;
+    else counts.otherWithoutText++;
   }
+  return counts;
+}
+function importCounts(course,manifest,records,previousIds) {
+  const documents=manifest.files.filter(file=>!file.asset);
+  const ids=documents.map(file=>archiveDocumentId(manifest,file));
+  const visible=new Set(course.materials.map(file=>file.id));
+  // A snapshot can contain files the student has already moved to trash.
+  // Count only IDs actually published by this write. Preview has no write yet.
+  const preview=!records && !course.collections?.some(source=>source.id===manifest.id);
+  const known=previousIds??visible;
+  const published=preview ? ids : ids.filter(id=>visible.has(id));
+  const added=published.filter(id=>!known.has(id)).length;
+  const counts={newDocuments:added,duplicateDocuments:published.length-added};
+  if(published.length<ids.length)counts.retainedInTrash=ids.length-published.length;
+  if(records)Object.assign(counts,extractionCounts(published.map(id=>records.get(id) ?? {})));
   return counts;
 }
 const changed = () => invalid('源目录已变化，请重新盘点后同步。',409,'IMPORT_SOURCE_CHANGED');
@@ -261,13 +275,14 @@ async function importTree(store,courseId,root,folder,expectedId,expectedFingerpr
       course.collections ||= [];
       const retiring=course.collections.filter(matches);
       assertDestination(course,retiring.at(-1),folder);
-      const receipt = {...info,...importCounts(course,manifest,records),previewFingerprint:fingerprint};
-      if(unchanged(retiring))return {...receipt,duplicate:true};
+      const previousIds=new Set(course.materials.map(file=>file.id));
+      const receipt=()=>({...info,...importCounts(course,manifest,records,previousIds),previewFingerprint:fingerprint});
+      if(unchanged(retiring))return {...receipt(),duplicate:true};
       if(retiring.length){
         const trash=(draft.materialTrash ||= {})[courseId] ||= [];
         replaceSource(course,trash,retiring,info,entries,manifest.files.filter(file=>file.asset).map(file=>file.relative),relativeUrl,{keepRemoved:snapshot});
         course.updatedAt=new Date().toISOString();
-        return {...receipt,duplicate:false,updated:true,changes};
+        return {...receipt(),duplicate:false,updated:true,changes};
       }
       if(folder){
         const {assertDirectoryPlacement}=await import('./library-directory.mjs');
@@ -282,7 +297,7 @@ async function importTree(store,courseId,root,folder,expectedId,expectedFingerpr
         material.locations.push({collection:info.id,relative:file.relative,url:relativeUrl(course,info.id,file.relative)});
       }
       course.updatedAt=new Date().toISOString();
-      return {...receipt,duplicate:false};
+      return {...receipt(),duplicate:false};
     });
     committed=true;
     return result;

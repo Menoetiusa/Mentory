@@ -72,3 +72,34 @@ test('模型用量页文案使用对话和统计术语',async()=>{
   const source=await readFile(new URL('../public/model-usage.js',import.meta.url),'utf8');
   assert.doesNotMatch(source,/回执|核对|核准|复核|审校|草稿|证据链/);
 });
+
+test('周日跨年到周一，空足迹、跨年待办与连续学习日共用本地日期',t=>{
+  const sunday=day(2023,12,31), monday=day(2024,1,1);
+  // The overview captured Sunday just before the wall clock rolled over.
+  t.mock.timers.enable({apis:['Date'],now:monday});
+  const task={id:'review',title:'复习贴现率',scheduledDate:'2023-12-31',dueDate:'2024-01-02'};
+  const state={plan:{items:[task,{id:'later',title:'整理模拟题',scheduledDate:'2024-01-03'}]}};
+  const before=advisorOverview(state,sunday), after=advisorOverview(state,monday);
+  assert.match(before,/agenda-date" datetime="2023-12-31"/);
+  assert.match(after,/agenda-date" datetime="2024-01-02"/);
+  for(const html of [before,after]){
+    assert.match(html,/学习足迹[\s\S]*<strong>0<\/strong>[\s\S]*接下来的安排[\s\S]*复习贴现率[\s\S]*整理模拟题/);
+    assert.doesNotMatch(html,/NaN|Invalid Date|data-level="-/);
+  }
+  const empty=buildHeatmapModel(state,monday);
+  assert.equal(empty.weeks.length,53);
+  assert.equal(empty.streak,0);
+  assert.equal(empty.activeDays,0);
+  assert.equal(new Set(empty.weeks.flat().map(d=>d.key)).size,371);
+  assert.equal(empty.weeks[51][6].key,'2023-12-31');
+  assert.equal(empty.weeks[52][0].key,'2024-01-01');
+  assert.equal(empty.weeks.flat().filter(d=>d.future).length,6);
+  const activity={'2023-12-31':{advisor:1},'2024-01-01':{advisor:2}};
+  for(const [date,days] of [[sunday,1],[monday,2]]){
+    const model=buildHeatmapModel({...state,activity},date);
+    assert.equal(model.activeDays,days);
+    assert.equal(model.streak,days);
+  }
+  assert.match(after,/datetime="2023-12-31" class="">2023[^<]* 安排/);
+  assert.match(before,/datetime="2024-01-02" class="outline-due">2024[^<]* 截止/);
+});

@@ -88,7 +88,7 @@ function heatmap(state,nowDate) {
 function overviewTask(task,courses,today) {
   const upcoming=nextDate(task,today);
   const date=upcoming ? `<time class="agenda-date" datetime="${esc(upcoming)}"><span>${upcoming.slice(0,4)!==today.slice(0,4)?upcoming.slice(0,4)+' / ':''}${Number(upcoming.slice(5,7))} 月</span><b>${Number(upcoming.slice(8))}</b></time>` : '';
-  return `<article class="agenda-row">${date}${taskCheckbox(task)}<div class="task-body">${taskTitle(task,'task-title',esc(task.title))}<div class="task-meta">${timingHtml(task,upcoming)}${courseLabel(task,courses)?`<span>${esc(courseLabel(task,courses))}</span>`:''}${task.duration?`<span>${esc(task.duration)} 分钟</span>`:''}</div></div></article>`;
+  return `<article class="agenda-row">${date}${taskCheckbox(task)}<div class="task-body">${taskTitle(task,'task-title',esc(task.title))}<div class="task-meta">${timingHtml(task,upcoming,today)}${courseLabel(task,courses)?`<span>${esc(courseLabel(task,courses))}</span>`:''}${task.duration?`<span>${esc(task.duration)} 分钟</span>`:''}</div></div></article>`;
 }
 export function advisorOverview(state,nowDate=new Date()) {
   const {plan={},courses=[],teachers=[]}=state, today=stamp(nowDate);
@@ -130,8 +130,7 @@ function planGlyph(name) {
   return '<svg class="ui-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
 }
 
-function timingHtml(task, displayedDate='') {
-  const today=stamp(new Date());
+function timingHtml(task, displayedDate='', today=stamp(new Date())) {
   function dateTag(value,action) {
     if(!value)return '';
     const text=value===displayedDate?'':fmt(parse(value),{month:'numeric',day:'numeric',...(value.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{})})+' ';
@@ -338,12 +337,15 @@ function taskFields(task,items,courses,{expanded=false}={}) {
   const descendants=new Set([task.id]), children=Map.groupBy(items,t=>t.parentId);
   const pending=task.id?[task.id]:[];
   while(pending.length){for(const child of children.get(pending.pop())||[])if(!descendants.has(child.id)){descendants.add(child.id);pending.push(child.id);}}
+  const courseField=task.learningBasis
+    ? `<div class="field">所属课程<span>${esc(courseLabel(task,courses))}（已关联学习记录，无法换课）</span><input type="hidden" name="courseId" value="${esc(task.courseId)}"></div>`
+    : `<label class="field">所属课程<select name="courseId"><option value="">${esc(task.courseLabel||'未指定')}</option>${courses.map(c=>`<option value="${esc(c.id)}" ${task.courseId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`;
   return `<label class="field">安排内容<textarea name="title" required rows="2" placeholder="想做什么？">${esc(task.title||'')}</textarea></label>
     <details class="task-extra" ${expanded?'open':''}><summary>时间与归属</summary><div class="field-row">
       <label class="field">计划日<input type="date" name="scheduledDate" value="${esc(task.scheduledDate||'')}"></label>
       <label class="field">截止日<input type="date" name="dueDate" value="${esc(task.dueDate||'')}"></label></div>
     <label class="field">大致时间<input name="dateLabel" value="${esc(task.dateLabel||'')}" placeholder="例如寒假"></label>
-    <div class="field-row"><label class="field">所属课程<select name="courseId"><option value="">${esc(task.courseLabel||'未指定')}</option>${courses.map(c=>`<option value="${esc(c.id)}" ${task.courseId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <div class="field-row">${courseField}
     <label class="field">预计用时（分钟）<input name="duration" type="number" min="1" step="1" value="${esc(task.duration??'')}"></label></div>
     <label class="field">上级条目<select name="parentId"><option value="">清单顶层</option>${items.filter(t=>!descendants.has(t.id)).map(t=>`<option value="${esc(t.id)}" ${task.parentId===t.id?'selected':''}>${esc(t.title)}</option>`).join('')}</select></label></details>`;
 }
